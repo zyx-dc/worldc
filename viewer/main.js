@@ -2,6 +2,7 @@
 // 展品坐标全部来自 IR；这里只负责「画出来」和「把改动写回源码」。
 
 import * as THREE from './vendor/three.module.js';
+import { coverSources } from './cover.mjs';
 import { parseWorld } from '../src/parse.mjs';
 import { compile } from '../src/compile.mjs';
 import { placeRegions, cameraStart, regionAt } from '../src/world-layout.mjs';
@@ -140,7 +141,12 @@ function pumpCovers() {
         job.apply(tex);
       }
       pumpCovers();
-    }, undefined, () => { coverActive--; pumpCovers(); });
+    }, undefined, () => {
+      coverActive--;
+      // 缩略图失败就退回原图再试一次
+      if (job.fallback) coverQueue.unshift({ url: job.fallback, fallback: null, gen: job.gen, apply: job.apply });
+      pumpCovers();
+    });
   }
 }
 
@@ -233,7 +239,7 @@ function buildWorld(nextIr) {
 
       if (typeof e.cover === 'string' && /^https?:/i.test(e.cover)) {
         coverQueue.push({
-          url: `/img?u=${encodeURIComponent(e.cover)}`,
+          ...coverSources(e.cover, 640),
           gen: coverGen,
           apply: (tex) => {
             if (mat.map) mat.map.dispose();

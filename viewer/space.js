@@ -7,6 +7,7 @@ import { GLTFLoader } from './vendor/GLTFLoader.js';
 // three.js 官方 Water（MIT，examples/jsm/objects/Water.js，r160）
 // 平面反射 + 滚动法线贴图 + 太阳高光 + 扭曲。用 ?water=lib 切换过来对比。
 import { Water } from './vendor/Water.js';
+import { coverSources } from './cover.mjs';
 import { parseWorld } from '../src/parse.mjs';
 import { compile } from '../src/compile.mjs';
 
@@ -325,25 +326,13 @@ const texLoader = new THREE.TextureLoader();
 const queue = [];
 let active = 0;
 
-/**
- * B站 CDN 支持在地址后加 @<宽>w.jpg 取缩略图。
- * 原图平均 190KB，120 张就是 26MB；640w 只要 39KB —— 画框在屏幕上
- * 最多也就几百像素宽，没必要传原图。主画给 960w，其余 640w。
- */
-function thumbUrl(u, hero) {
-  if (!/hdslb\.com/i.test(u) || u.includes('@')) return u;
-  return `${u}@${hero ? 960 : 640}w.jpg`;
-}
-
-const proxy = (u) => `/img?u=${encodeURIComponent(u)}`;
 
 for (const p of panels) {
   const info = metaById.get(p.id);
   if (!info || typeof info.cover !== 'string' || !/^https?:/i.test(info.cover)) continue;
   // 缩略图取不到就退回原图 —— 不能因为一次 404 就只剩占位图
   queue.push({
-    url: proxy(thumbUrl(info.cover, p.hero)),
-    fallback: proxy(info.cover),
+    ...coverSources(info.cover, p.hero ? 960 : 640),
     mesh: p.mesh,
     d: p.center.distanceToSquared(camera.position),
   });
