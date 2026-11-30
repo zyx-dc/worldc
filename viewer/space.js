@@ -325,11 +325,33 @@ const texLoader = new THREE.TextureLoader();
 const queue = [];
 let active = 0;
 
+/**
+ * B站 CDN 支持在地址后加 @<宽>w.jpg 取缩略图。
+ * 原图平均 190KB，120 张就是 26MB；640w 只要 39KB —— 画框在屏幕上
+ * 最多也就几百像素宽，没必要传原图。主画给 960w，其余 640w。
+ */
+function thumbUrl(u, hero) {
+  if (!/hdslb\.com/i.test(u) || u.includes('@')) return u;
+  return `${u}@${hero ? 960 : 640}w.jpg`;
+}
+
+const proxy = (u) => `/img?u=${encodeURIComponent(u)}`;
+
 for (const p of panels) {
   const info = metaById.get(p.id);
   if (!info || typeof info.cover !== 'string' || !/^https?:/i.test(info.cover)) continue;
-  queue.push({ url: `/img?u=${encodeURIComponent(info.cover)}`, mesh: p.mesh });
+  // 缩略图取不到就退回原图 —— 不能因为一次 404 就只剩占位图
+  queue.push({
+    url: proxy(thumbUrl(info.cover, p.hero)),
+    fallback: proxy(info.cover),
+    mesh: p.mesh,
+    d: p.center.distanceToSquared(camera.position),
+  });
 }
+
+// 先贴眼前的：站在入口时，离你最近的几十块才是第一眼看到的，
+// 远处那几十张晚 2 秒到，用户根本察觉不到。
+queue.sort((a, b) => a.d - b.d);
 
 function pump() {
   while (active < 6 && queue.length) {
@@ -345,7 +367,14 @@ function pump() {
       mat.needsUpdate = true;
       active--;
       pump();
-    }, undefined, () => { active--; pump(); });
+    }, undefined, () => {
+      active--;
+      if (job.fallback) {
+        // 缩略图失败：换回原图再试一次
+        queue.unshift({ url: job.fallback, fallback: null, mesh: job.mesh });
+      }
+      pump();
+    });
   }
 }
 pump();
@@ -906,9 +935,13 @@ function updateGlow() {
     }
 
     p.fade = fade;
+    // 120 个 sprite 各算一个 draw call。远处（>120m）的光晕只有几个像素，
+    // 直接不画 —— 星海整片看过去能省一半以上。
+    const vis = d < 120;
     const near = p === nearPanel;
     for (let i = 0; i < p.halos.length; i++) {
-      p.halos[i].material.opacity = p.haloBase[i] * fade * (near ? 1 + 0.9 * hoverT : 1) * p.reveal;
+      p.halos[i].visible = vis;
+      if (vis) p.halos[i].material.opacity = p.haloBase[i] * fade * (near ? 1 + 0.9 * hoverT : 1) * p.reveal;
     }
     if (p.rim) p.rim.material.opacity = p.rimBase * fade * (near ? 1 + 0.6 * hoverT : 1) * p.reveal;
   }
