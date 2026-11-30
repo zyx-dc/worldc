@@ -52,6 +52,16 @@ $('worldName').textContent = ir.world;
 
 // ── 编辑模式数据 ──────────────────────────────────────────
 const EDIT = q.get('edit') === '1';
+
+// 拖动夹取：世界边界（docs/space-mode.md §7.2）。
+// 之前用的是 [-90,90]/[-140,40]，比规格宽松，能把画框拖进空白区。
+const WORLD_X = [-60, 60];
+const WORLD_Z = [-90, 25];
+const clampX = (x) => Math.max(WORLD_X[0], Math.min(WORLD_X[1], x));
+const clampZ = (z) => Math.max(WORLD_Z[0], Math.min(WORLD_Z[1], z));
+
+// §4：自动漂移 1.4 m/s，按 R 切换；?auto=1 一进来就开始
+let auto = q.get('auto') === '1';
 let srcText = '';
 let editItems = [];
 
@@ -157,8 +167,8 @@ renderer.domElement.addEventListener('pointermove', (e) => {
     setNdc(e);
     pickRay.setFromCamera(ndc, camera);
     if (pickRay.ray.intersectPlane(dragPlane, hitPt)) {
-      dragPanel.mesh.position.x = Math.max(-90, Math.min(90, hitPt.x));
-      dragPanel.mesh.position.z = Math.max(-140, Math.min(40, hitPt.z));
+      dragPanel.mesh.position.x = clampX(hitPt.x);
+      dragPanel.mesh.position.z = clampZ(hitPt.z);
       moveHalos(dragPanel);
       dragPanel.mesh.userData.dirty = true;
     }
@@ -176,6 +186,7 @@ addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (e.code === 'Space') e.preventDefault();   // 别让空格滚页面
   if (e.code === 'Backquote') location.href = EDIT ? './?gate=0' : './?edit=1';
+  if (e.code === 'KeyR') { auto = !auto; return; }
   if (e.code === 'KeyF' && nearPanel && !player.playing) player.open(nearPanel, bvidById.get(nearPanel.id));
   if (e.code === 'Escape') {
     if (player.playing) { player.close(); return; }
@@ -245,8 +256,16 @@ function scheduleCompile(delay = 200) {
 function upsertPin(itemId, x, z, rotDeg) {
   // key 是字符串（bv_xxx），写进 DSL 要带引号；纯数字则为旧格式
   const ref = /^\d+$/.test(String(itemId)) ? String(itemId) : `"${itemId}"`;
+  x = clampX(x);
+  z = clampZ(z);
   const line = `  pin item:${ref} at ${fmt(x)} 0 ${fmt(z)} rot ${rotDeg}`;
-  const re = new RegExp(`^[ \\t]*pin item:${itemId}\\b.*$`, 'm');
+  // 旧的匹配漏了引号：源码里写的是 pin item:"bv_xxx"，正则却找 pin item:bv_xxx，
+  // 于是第二次拖同一块画框匹配不到，直接追加了一条重复 pin。
+  // 现在两种写法都认（兼容早期纯数字 / 未加引号的源文件）。
+  const esc = (t) => String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(
+    `^[ \\t]*pin item:(?:${esc(ref)}|${esc(itemId)})(?=\\s|$).*$`, 'm',
+  );
   if (re.test(srcText)) srcText = srcText.replace(re, line);
   else srcText = srcText.replace(/(\n)\s*\}\s*$/, `$1${line}\n}\n`);
   if (ta) ta.value = srcText;
@@ -458,6 +477,12 @@ function tick() {
     camera.position.addScaledVector(right, (mx / len) * speed * dt);
   }
   if (my) camY = Math.max(0.5, Math.min(60, camY + my * speed * dt));
+
+  // 自动漂移：只在没手动移动、没拖拽、不在编辑模式时生效 ——
+  // 和用户抢方向是最烦人的交互
+  if (auto && !EDIT && !dragPanel && !mx && !mz) {
+    camera.position.addScaledVector(fwd, 1.4 * dt);
+  }
 
   camera.position.y = camY;
   camera.rotation.set(pitch, yaw, 0);
