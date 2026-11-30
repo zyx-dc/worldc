@@ -29,7 +29,8 @@ node src/cli.mjs build examples/fav-<fid>.world --out build/scene.json
 
 ```bash
 # 其它
-node test/determinism.mjs                                    # 22 条断言
+node test/cli.mjs                                            # 12 条 · CLI 各命令的退出码与输出特征
+node test/determinism.mjs                                    # 25 条断言
 node test/validate.mjs                                       # 18 条 · 语义校验
 node test/robustness.mjs                                     # 19 条 · 网络容错 + 图片代理防护（离线）
 node src/cli.mjs diff examples/my-favorites.world examples/my-favorites.tidied.world
@@ -169,6 +170,8 @@ docs/preview-3d.png      3D 后端预览（真实收藏夹）
 docs/preview-edit.png    编辑模式预览（源码与 3D 并排）
 docs/preview-2d.png      2D 后端预览
 spec/world.dsl.md        .world 源文件规范
+src/cli.mjs              CLI 入口（只做分发，37 行）
+src/commands/            每个命令一个文件：build / check / diff / plan / import
 src/parse.mjs            词法 + 递归下降解析
 src/layout.mjs           推导层（纯函数）
 src/compile.mjs          编译器：源码 → IR · 内容寻址 · 空间 diff
