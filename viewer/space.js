@@ -259,13 +259,7 @@ function upsertPin(itemId, x, z, rotDeg) {
   x = clampX(x);
   z = clampZ(z);
   const line = `  pin item:${ref} at ${fmt(x)} 0 ${fmt(z)} rot ${rotDeg}`;
-  // 旧的匹配漏了引号：源码里写的是 pin item:"bv_xxx"，正则却找 pin item:bv_xxx，
-  // 于是第二次拖同一块画框匹配不到，直接追加了一条重复 pin。
-  // 现在两种写法都认（兼容早期纯数字 / 未加引号的源文件）。
-  const esc = (t) => String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp(
-    `^[ \\t]*pin item:(?:${esc(ref)}|${esc(itemId)})(?=\\s|$).*$`, 'm',
-  );
+  const re = new RegExp(`^[ \\t]*pin item:${itemId}\\b.*$`, 'm');
   if (re.test(srcText)) srcText = srcText.replace(re, line);
   else srcText = srcText.replace(/(\n)\s*\}\s*$/, `$1${line}\n}\n`);
   if (ta) ta.value = srcText;
